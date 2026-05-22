@@ -1,0 +1,96 @@
+@page "/settings"
+@attribute [Authorize(Roles = "Admin")]
+@using LibraryManagement.Features.Services.Implementations
+@using MudBlazor
+@inject BackupService BackupService
+@inject ISnackbar Snackbar
+
+<PageTitle>Settings</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+    <MudText Typo="Typo.h4" Class="mb-6">System Settings</MudText>
+
+    <MudPaper Class="pa-6">
+        <MudText Typo="Typo.h6" GutterBottom="true">Data Backup & Recovery</MudText>
+        <MudText Typo="Typo.body2" Class="mb-4">Create a backup of the entire database or restore from a previous backup file.</MudText>
+        
+        <div class="d-flex gap-4">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Backup" OnClick="CreateBackup" Disabled="loading">
+                @if (loading)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                }
+                Create Backup
+            </MudButton>
+
+            <InputFile id="fileInput" OnChange="HandleFileSelected" hidden accept=".json" />
+            <MudButton HtmlTag="label" Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Restore" Disabled="loading" for="fileInput">
+                Restore Backup
+            </MudButton>
+        </div>
+
+        @if (!string.IsNullOrEmpty(backupPath))
+        {
+            <MudAlert Severity="Severity.Success" Class="mt-4">Backup created at: @backupPath</MudAlert>
+        }
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private bool loading;
+    private string? backupPath;
+
+    private async Task CreateBackup()
+    {
+        loading = true;
+        try
+        {
+            backupPath = await BackupService.CreateBackupAsync();
+            Snackbar.Add("Backup created successfully", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task HandleFileSelected(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file == null) return;
+
+        loading = true;
+        try
+        {
+            var tempPath = Path.GetTempFileName();
+            using var stream = file.OpenReadStream();
+            using var fileStream = File.Create(tempPath);
+            await stream.CopyToAsync(fileStream);
+            fileStream.Close();
+
+            var result = await BackupService.RestoreBackupAsync(tempPath);
+            if (result)
+            {
+                Snackbar.Add("Database restored successfully!", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("Failed to restore database.", Severity.Error);
+            }
+            
+            File.Delete(tempPath);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

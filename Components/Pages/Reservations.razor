@@ -1,0 +1,148 @@
+@page "/reservations"
+@attribute [Authorize(Roles = "Admin, Librarian")]
+@using LibraryManagement.Features.Data.Models
+@using LibraryManagement.Features.Repositories.Interfaces
+@using MudBlazor
+@inject IReservationRepository ReservationRepository
+@inject IBookRepository BookRepository
+@inject IUserRepository UserRepository
+@inject ISnackbar Snackbar
+
+<PageTitle>Manage Reservations</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+    <div class="d-flex align-center mb-4">
+        <MudText Typo="Typo.h4">Book Reservations</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenReserveDialog">New Reservation</MudButton>
+    </div>
+
+    <MudTable Items="reservations" Hover="true" Bordered="true" Striped="true" Loading="loading">
+        <HeaderContent>
+            <MudTh>User</MudTh>
+            <MudTh>Book</MudTh>
+            <MudTh>Date</MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh>Actions</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="User">@context.User?.Name</MudTd>
+            <MudTd DataLabel="Book">@context.Book?.Title</MudTd>
+            <MudTd DataLabel="Date">@context.ReservationDate.ToShortDateString()</MudTd>
+            <MudTd DataLabel="Status">
+                <MudChip T="string" Color="@GetStatusColor(context.Status)" Size="Size.Small">@context.Status</MudChip>
+            </MudTd>
+            <MudTd>
+                @if (context.Status == ReservationStatus.Pending)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="@(() => CancelReservation(context.Id))">Cancel</MudButton>
+                }
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+</MudContainer>
+
+<MudDialog @bind-Visible="isDialogVisible" Options="dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">Create Reservation</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="form" @bind-IsValid="success">
+            <MudSelect T="int" Label="Select User" @bind-Value="newReservation.UserId" Required="true">
+                @foreach (var user in users)
+                {
+                    <MudSelectItem Value="@user.Id">@user.Name</MudSelectItem>
+                }
+            </MudSelect>
+
+            <MudSelect T="int" Label="Select Book" @bind-Value="newReservation.BookId" Required="true">
+                @foreach (var book in books)
+                {
+                    <MudSelectItem Value="@book.Id">@book.Title (Available: @book.AvailableCopies)</MudSelectItem>
+                }
+            </MudSelect>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" OnClick="SaveReservation" Disabled="!success">Confirm</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private IEnumerable<Reservation> reservations = new List<Reservation>();
+    private IEnumerable<User> users = new List<User>();
+    private IEnumerable<Book> books = new List<Book>();
+    private bool loading = true;
+    private bool isDialogVisible = false;
+    private Reservation newReservation = new();
+    private DialogOptions dialogOptions = new() { FullWidth = true };
+    private MudForm? form;
+    private bool success;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        reservations = await ReservationRepository.GetAllAsync();
+        users = await UserRepository.GetAllAsync();
+        books = await BookRepository.GetAllAsync();
+        loading = false;
+    }
+
+    private void OpenReserveDialog()
+    {
+        newReservation = new Reservation();
+        isDialogVisible = true;
+    }
+
+    private void Cancel()
+    {
+        isDialogVisible = false;
+    }
+
+    private async Task SaveReservation()
+    {
+        var result = await ReservationRepository.ReserveBookAsync(newReservation);
+        if (result)
+        {
+            Snackbar.Add("Reservation created successfully", Severity.Success);
+            isDialogVisible = false;
+            await LoadData();
+        }
+        else
+        {
+            Snackbar.Add("Error creating reservation (book might be available)", Severity.Error);
+        }
+    }
+
+    private async Task CancelReservation(int id)
+    {
+        var result = await ReservationRepository.CancelReservationAsync(id);
+        if (result)
+        {
+            Snackbar.Add("Reservation cancelled", Severity.Success);
+            await LoadData();
+        }
+        else
+        {
+            Snackbar.Add("Error cancelling reservation", Severity.Error);
+        }
+    }
+
+    private Color GetStatusColor(ReservationStatus status)
+    {
+        return status switch
+        {
+            ReservationStatus.Pending => Color.Primary,
+            ReservationStatus.Fulfilled => Color.Success,
+            ReservationStatus.Cancelled => Color.Error,
+            ReservationStatus.Expired => Color.Default,
+            _ => Color.Default
+        };
+    }
+}

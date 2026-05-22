@@ -1,0 +1,252 @@
+@page "/dashboard"
+@using LibraryManagement.Features.Services.Interfaces
+@using LibraryManagement.Features.Data.Models
+@using LibraryManagement.Features.Helpers
+@using MudBlazor
+@inject IDashboardService DashboardService
+@inject AuthStateProvider AuthStateProvider
+
+<PageTitle>Dashboard</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-8">
+    <AuthorizeView Roles="Admin, Librarian">
+        <Authorized>
+            <MudText Typo="Typo.h4" GutterBottom="true">Librarian Dashboard</MudText>
+
+            @if (stats == null)
+            {
+                <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+            }
+            else
+            {
+                <MudGrid>
+                    @* ... existing admin grid items ... *@
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudPaper Class="pa-4" Elevation="2">
+                            <div class="d-flex align-center">
+                                <MudIcon Icon="@Icons.Material.Filled.MenuBook" Color="Color.Primary" Size="Size.Large" Class="mr-4" />
+                                <div>
+                                    <MudText Typo="Typo.h5">@stats.TotalBooks</MudText>
+                                    <MudText Typo="Typo.subtitle2">Total Books</MudText>
+                                </div>
+                            </div>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudPaper Class="pa-4" Elevation="2">
+                            <div class="d-flex align-center">
+                                <MudIcon Icon="@Icons.Material.Filled.Person" Color="Color.Secondary" Size="Size.Large" Class="mr-4" />
+                                <div>
+                                    <MudText Typo="Typo.h5">@stats.TotalAuthors</MudText>
+                                    <MudText Typo="Typo.subtitle2">Total Authors</MudText>
+                                </div>
+                            </div>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudPaper Class="pa-4" Elevation="2">
+                            <div class="d-flex align-center">
+                                <MudIcon Icon="@Icons.Material.Filled.People" Color="Color.Warning" Size="Size.Large" Class="mr-4" />
+                                <div>
+                                    <MudText Typo="Typo.h5">@stats.TotalUsers</MudText>
+                                    <MudText Typo="Typo.subtitle2">Total Users</MudText>
+                                </div>
+                            </div>
+                        </MudPaper>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudPaper Class="pa-4" Elevation="2">
+                            <div class="d-flex align-center">
+                                <MudIcon Icon="@Icons.Material.Filled.Assignment" Color="Color.Success" Size="Size.Large" Class="mr-4" />
+                                <div>
+                                    <MudText Typo="Typo.h5">@stats.ActiveBorrows</MudText>
+                                    <MudText Typo="Typo.subtitle2">Active Borrows</MudText>
+                                </div>
+                            </div>
+                        </MudPaper>
+                    </MudItem>
+
+                    <MudItem xs="12" md="8">
+                        <MudPaper Class="pa-4" Elevation="2">
+                            <MudText Typo="Typo.h6" Class="mb-4">Recent Activity</MudText>
+                            <MudTable Items="@stats.RecentActivity" Hover="true" Breakpoint="Breakpoint.Sm" Elevation="0">
+                                <HeaderContent>
+                                    <MudTh>User</MudTh>
+                                    <MudTh>Book</MudTh>
+                                    <MudTh>Date</MudTh>
+                                    <MudTh>Status</MudTh>
+                                </HeaderContent>
+                                <RowTemplate Context="activityContext">
+                                    <MudTd DataLabel="User">@activityContext.User.Name</MudTd>
+                                    <MudTd DataLabel="Book">@activityContext.Book.Title</MudTd>
+                                    <MudTd DataLabel="Date">@activityContext.BorrowDate.ToShortDateString()</MudTd>
+                                    <MudTd DataLabel="Status">
+                                        <MudChip T="string" Color="@GetStatusColor(activityContext.Status)" Size="Size.Small">@activityContext.Status</MudChip>
+                                    </MudTd>
+                                </RowTemplate>
+                            </MudTable>
+                        </MudPaper>
+                    </MudItem>
+
+                    <MudItem xs="12" md="4">
+                        <MudPaper Class="pa-4" Elevation="2">
+                            <MudText Typo="Typo.h6" Class="mb-4">Quick Links</MudText>
+                            <MudList T="string">
+                                <MudListItem T="string" Icon="@Icons.Material.Filled.Add" Href="/books">Add New Book</MudListItem>
+                                <MudListItem T="string" Icon="@Icons.Material.Filled.PersonAdd" Href="/users">Manage Users</MudListItem>
+                                <MudListItem T="string" Icon="@Icons.Material.Filled.AssignmentReturn" Href="/borrowing">Manage Borrows</MudListItem>
+                            </MudList>
+                        </MudPaper>
+                    </MudItem>
+                </MudGrid>
+            }
+        </Authorized>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="Member">
+        <Authorized>
+            <MudText Typo="Typo.h4" GutterBottom="true">Welcome, @context.User.Identity?.Name!</MudText>
+            
+            @if (memberStats == null)
+            {
+                <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+            }
+            else
+            {
+                <MudGrid>
+                    <MudItem xs="12" md="6">
+                        <MudPaper Class="pa-4" Elevation="2">
+                            <MudText Typo="Typo.h6" Class="mb-4">My Quick Summary</MudText>
+                            <MudGrid>
+                                <MudItem xs="6">
+                                    <MudPaper Class="pa-4" Elevation="0">
+                                        <MudText Typo="Typo.h5">@memberStats.ActiveBorrows</MudText>
+                                        <MudText Typo="Typo.subtitle2">Books Borrowed</MudText>
+                                        @if (memberStats.OverdueBorrows > 0)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Error">@memberStats.OverdueBorrows Overdue</MudChip>
+                                        }
+                                    </MudPaper>
+                                </MudItem>
+                                <MudItem xs="6">
+                                    <MudPaper Class="pa-4" Elevation="0">
+                                        <MudText Typo="Typo.h5">@memberStats.ActiveReservations</MudText>
+                                        <MudText Typo="Typo.subtitle2">Active Reservations</MudText>
+                                        @if (memberStats.ReadyForPickupCount > 0)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Success">@memberStats.ReadyForPickupCount Ready</MudChip>
+                                        }
+                                    </MudPaper>
+                                </MudItem>
+                            </MudGrid>
+                        </MudPaper>
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudPaper Class="pa-4" Elevation="2">
+                            <MudText Typo="Typo.h6" Class="mb-4">Quick Actions</MudText>
+                            <MudList T="string">
+                                <MudListItem T="string" Icon="@Icons.Material.Filled.Search" Href="/library">Browse Library</MudListItem>
+                                <MudListItem T="string" Icon="@Icons.Material.Filled.History" Href="/my-borrowing">View My History</MudListItem>
+                                <MudListItem T="string" Icon="@Icons.Material.Filled.Bookmark" Href="/my-reservations">My Reservations</MudListItem>
+                            </MudList>
+                        </MudPaper>
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudPaper Class="pa-4" Elevation="2">
+                            <MudText Typo="Typo.h6" Class="mb-4">Recent Borrows</MudText>
+                            @if (!memberStats.RecentBorrows.Any())
+                            {
+                                <MudText Typo="Typo.body2">No recent borrows found.</MudText>
+                            }
+                            else
+                            {
+                                <MudList T="string">
+                                    @foreach (var borrow in memberStats.RecentBorrows)
+                                    {
+                                        <MudListItem T="string">
+                                            <div class="d-flex justify-space-between">
+                                                <MudText>@borrow.Book?.Title</MudText>
+                                                <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(borrow.Status)">@borrow.Status</MudChip>
+                                            </div>
+                                        </MudListItem>
+                                    }
+                                </MudList>
+                            }
+                        </MudPaper>
+                    </MudItem>
+
+                    <MudItem xs="12" md="6">
+                        <MudPaper Class="pa-4" Elevation="2">
+                            <MudText Typo="Typo.h6" Class="mb-4">Recent Reservations</MudText>
+                            @if (!memberStats.RecentReservations.Any())
+                            {
+                                <MudText Typo="Typo.body2">No recent reservations found.</MudText>
+                            }
+                            else
+                            {
+                                <MudList T="string">
+                                    @foreach (var res in memberStats.RecentReservations)
+                                    {
+                                        <MudListItem T="string">
+                                            <div class="d-flex justify-space-between">
+                                                <MudText>@res.Book?.Title</MudText>
+                                                <MudChip T="string" Size="Size.Small" Color="@GetResStatusColor(res.Status)">@res.Status</MudChip>
+                                            </div>
+                                        </MudListItem>
+                                    }
+                                </MudList>
+                            }
+                        </MudPaper>
+                    </MudItem>
+                </MudGrid>
+            }
+        </Authorized>
+    </AuthorizeView>
+</MudContainer>
+
+@code {
+    private DashboardStats? stats;
+    private MemberDashboardStats? memberStats;
+
+    protected override async Task OnInitializedAsync()
+    {        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = authState.User;
+
+        if (user.IsInRole("Admin") || user.IsInRole("Librarian"))
+        {            stats = await DashboardService.GetDashboardStatsAsync();
+        }
+        else if (user.IsInRole("Member"))
+        {            var currentUser = await AuthStateProvider.GetCurrentUser();
+            if (currentUser != null)
+            {                memberStats = await DashboardService.GetMemberDashboardStatsAsync(currentUser.Id);
+            }
+        }
+        StateHasChanged();
+    }
+
+    private Color GetStatusColor(LibraryManagement.Features.Data.Enums.BorrowStatus status)
+    {
+        return status switch
+        {
+            LibraryManagement.Features.Data.Enums.BorrowStatus.Borrowed => Color.Primary,
+            LibraryManagement.Features.Data.Enums.BorrowStatus.Returned => Color.Success,
+            LibraryManagement.Features.Data.Enums.BorrowStatus.Overdue => Color.Error,
+            _ => Color.Default
+        };
+    }
+
+    private Color GetResStatusColor(ReservationStatus status)
+    {
+        return status switch
+        {
+            ReservationStatus.Pending => Color.Primary,
+            ReservationStatus.ReadyForPickup => Color.Warning,
+            ReservationStatus.Fulfilled => Color.Success,
+            ReservationStatus.Cancelled => Color.Default,
+            ReservationStatus.Expired => Color.Error,
+            _ => Color.Default
+        };
+    }
+}

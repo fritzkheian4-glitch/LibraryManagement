@@ -1,0 +1,25 @@
+@page "/profile"
+@attribute [Authorize]
+@using MudBlazor
+@using Microsoft.AspNetCore.Components.Authorization
+
+<PageTitle>Profile</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+    <MudText Typo="Typo.h4" GutterBottom="true">User Profile</MudText>
+    
+    <AuthorizeView>
+        <Authorized>
+            <MudCard>
+                <MudCardHeader>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">@context.User.Identity?.Name</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudText>Role: @(string.Join(", ", context.User.Claims.Where(c => c.Type == System.Security.Claims.ClaimTypes.Role).Select(c => c.Value)))</MudText>
+                </MudCardContent>
+            </MudCard>
+        </Authorized>
+    </AuthorizeView>
+</MudContainer>

@@ -1,0 +1,155 @@
+@page "/users"
+@attribute [Authorize(Roles = "Admin")]
+@using LibraryManagement.Features.Data.Models
+@using LibraryManagement.Features.Data.Enums
+@using LibraryManagement.Features.Repositories.Interfaces
+@using MudBlazor
+@inject IUserRepository UserRepository
+@inject ISnackbar Snackbar
+
+<PageTitle>Manage Users</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+    <div class="d-flex align-center mb-4">
+        <MudText Typo="Typo.h4">Library Users</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="OpenAddDialog">Add User</MudButton>
+    </div>
+
+    <MudTable Items="users" Hover="true" Bordered="true" Striped="true" Loading="loading">
+        <HeaderContent>
+            <MudTh>Full Name</MudTh>
+            <MudTh>Username</MudTh>
+            <MudTh>Email</MudTh>
+            <MudTh>Role</MudTh>
+            <MudTh>Actions</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Full Name">@context.Name</MudTd>
+            <MudTd DataLabel="Username">@context.Username</MudTd>
+            <MudTd DataLabel="Email">@context.Email</MudTd>
+            <MudTd DataLabel="Role">@context.Role</MudTd>
+            <MudTd>
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Info" OnClick="@(() => OpenEditDialog(context))" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => DeleteUser(context.Id))" />
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+</MudContainer>
+
+<MudDialog @bind-Visible="isDialogVisible" Options="dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(currentUser.Id == 0 ? "Add New User" : "Edit User")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="form" @bind-IsValid="success">
+            <MudTextField T="string" Label="Full Name" @bind-Value="currentUser.Name" Required="true" />
+            <MudTextField T="string" Label="Username" @bind-Value="currentUser.Username" Required="true" />
+            <MudTextField T="string" Label="Email" @bind-Value="currentUser.Email" Required="true" InputType="InputType.Email" />
+            <MudTextField T="string" Label="Address" @bind-Value="currentUser.Address" />
+            <MudTextField T="string" Label="Phone Number" @bind-Value="currentUser.PhoneNumber" />
+            
+            @if (currentUser.Id == 0)
+            {
+                <MudTextField T="string" Label="Password" @bind-Value="currentUser.Password" Required="true" InputType="InputType.Password" />
+            }
+
+            <MudSelect T="Roles" Label="Role" @bind-Value="currentUser.Role" Required="true">
+                @foreach (Roles role in Enum.GetValues(typeof(Roles)))
+                {
+                    <MudSelectItem Value="@role">@role</MudSelectItem>
+                }
+            </MudSelect>
+
+            <MudSwitch T="bool" Label="Active" @bind-Value="currentUser.IsActive" Color="Color.Primary" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" OnClick="SaveUser" Disabled="!success">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private IEnumerable<User> users = new List<User>();
+    private bool loading = true;
+    private bool isDialogVisible = false;
+    private User currentUser = new();
+    private DialogOptions dialogOptions = new() { FullWidth = true };
+    private MudForm? form;
+    private bool success;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadUsers();
+    }
+
+    private async Task LoadUsers()
+    {
+        loading = true;
+        users = await UserRepository.GetAllAsync();
+        loading = false;
+    }
+
+    private void OpenAddDialog()
+    {
+        currentUser = new User { Role = Roles.Member };
+        isDialogVisible = true;
+    }
+
+    private void OpenEditDialog(User user)
+    {
+        currentUser = new User 
+        { 
+            Id = user.Id, 
+            Name = user.Name, 
+            Username = user.Username, 
+            Email = user.Email,
+            Password = user.Password,
+            Role = user.Role,
+            Address = user.Address,
+            PhoneNumber = user.PhoneNumber,
+            IsActive = user.IsActive
+        };
+        isDialogVisible = true;
+    }
+
+    private void Cancel()
+    {
+        isDialogVisible = false;
+    }
+
+    private async Task SaveUser()
+    {
+        bool result;
+        if (currentUser.Id == 0)
+            result = await UserRepository.AddAsync(currentUser);
+        else
+            result = await UserRepository.UpdateAsync(currentUser);
+
+        if (result)
+        {
+            Snackbar.Add("User saved successfully", Severity.Success);
+            isDialogVisible = false;
+            await LoadUsers();
+        }
+        else
+        {
+            Snackbar.Add("Error saving user", Severity.Error);
+        }
+    }
+
+    private async Task DeleteUser(int id)
+    {
+        var result = await UserRepository.DeleteAsync(id);
+        if (result)
+        {
+            Snackbar.Add("User deleted", Severity.Success);
+            await LoadUsers();
+        }
+        else
+        {
+            Snackbar.Add("Error deleting user", Severity.Error);
+        }
+    }
+}

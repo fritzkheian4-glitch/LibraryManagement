@@ -1,0 +1,82 @@
+@page "/reports"
+@attribute [Authorize(Roles = "Admin,Librarian")]
+@using LibraryManagement.Features.Data.Models
+@using LibraryManagement.Features.Services.Implementations
+@using MudBlazor
+@inject ReportService ReportService
+
+<PageTitle>Library Reports</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+    <MudText Typo="Typo.h4" Class="mb-6">System Reports</MudText>
+
+    <MudGrid>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4 orange lighten-4">
+                <MudText Typo="Typo.h6">Total Books</MudText>
+                <MudText Typo="Typo.h4">@stats?.TotalBooks</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4 green lighten-4">
+                <MudText Typo="Typo.h6">Available</MudText>
+                <MudText Typo="Typo.h4">@stats?.AvailableBooks</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4 blue lighten-4">
+                <MudText Typo="Typo.h6">Borrowed</MudText>
+                <MudText Typo="Typo.h4">@stats?.BorrowedBooks</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4 purple lighten-4">
+                <MudText Typo="Typo.h6">Categories</MudText>
+                <MudText Typo="Typo.h4">@stats?.TotalCategories</MudText>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudText Typo="Typo.h6" Class="mb-2">Popular Books</MudText>
+            <MudTable Items="popularBooks" Dense="true">
+                <HeaderContent>
+                    <MudTh>Title</MudTh>
+                    <MudTh>Author</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.Title</MudTd>
+                    <MudTd>@context.Author?.Name</MudTd>
+                </RowTemplate>
+            </MudTable>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <MudText Typo="Typo.h6" Class="mb-2">Member Activity</MudText>
+            <MudTable Items="memberActivity" Dense="true">
+                <HeaderContent>
+                    <MudTh>Member</MudTh>
+                    <MudTh>Total Borrows</MudTh>
+                    <MudTh>Active</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="activityContext">
+                    <MudTd>@activityContext.Name</MudTd>
+                    <MudTd>@activityContext.BorrowCount</MudTd>
+                    <MudTd>@activityContext.ActiveBorrows</MudTd>
+                </RowTemplate>
+            </MudTable>
+        </MudItem>
+    </MudGrid>
+</MudContainer>
+
+@code {
+    private InventoryStatus? stats;
+    private IEnumerable<Book> popularBooks = new List<Book>();
+    private IEnumerable<MemberActivityReport> memberActivity = new List<MemberActivityReport>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        stats = await ReportService.GetInventoryStatusAsync();
+        popularBooks = await ReportService.GetPopularBooksAsync();
+        memberActivity = await ReportService.GetMemberActivityAsync();
+    }
+}

@@ -1,0 +1,141 @@
+@page "/library"
+@attribute [Authorize(Roles = "Member")]
+@using LibraryManagement.Features.Data.Models
+@using LibraryManagement.Features.Repositories.Interfaces
+@using LibraryManagement.Features.Helpers
+@using MudBlazor
+@using Microsoft.AspNetCore.Components.Authorization
+@inject IBookRepository BookRepository
+@inject IBorrowRepository BorrowRepository
+@inject IReservationRepository ReservationRepository
+@inject AuthStateProvider AuthStateProvider
+@inject ISnackbar Snackbar
+
+<PageTitle>Browse Library</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+    <MudText Typo="Typo.h4" GutterBottom="true">Browse Library</MudText>
+
+    <MudPaper Class="pa-4 mb-4">
+        <MudTextField @bind-Value="searchTerm" Placeholder="Search by title, author, or ISBN..." 
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" 
+                      OnAdornmentClick="SearchBooks" Immediate="true" Clearable="true" 
+                      OnKeyDown="@(e => e.Key == "Enter" ? SearchBooks() : Task.CompletedTask)" />
+    </MudPaper>
+
+    @if (loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+    }
+    else
+    {
+        <MudGrid>
+            @foreach (var book in books)
+            {
+                <MudItem xs="12" sm="6" md="4" lg="3">
+                    <MudCard Elevation="2" Class="h-100 d-flex flex-column">
+                        <MudCardHeader>
+                            <CardHeaderContent>
+                                <MudText Typo="Typo.h6">@book.Title</MudText>
+                                <MudText Typo="Typo.body2">by @book.Author?.Name</MudText>
+                            </CardHeaderContent>
+                            <CardHeaderActions>
+                                <MudChip T="string" Size="Size.Small" Color="@(book.AvailableCopies > 0 ? Color.Success : Color.Error)">
+                                    @(book.AvailableCopies > 0 ? "Available" : "Unavailable")
+                                </MudChip>
+                            </CardHeaderActions>
+                        </MudCardHeader>
+                        <MudCardContent Class="flex-grow-1">
+                            <MudText Typo="Typo.body2"><b>ISBN:</b> @book.ISBN</MudText>
+                            <MudText Typo="Typo.body2"><b>Category:</b> @book.Category?.Name</MudText>
+                            <MudText Typo="Typo.body2" Class="mt-2">@book.Genre</MudText>
+                        </MudCardContent>
+                        <MudCardActions>
+                            @if (book.AvailableCopies > 0)
+                            {
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" 
+                                           OnClick="@(() => BorrowBook(book))">Borrow</MudButton>
+                            }
+                            else
+                            {
+                                <MudButton Variant="Variant.Outlined" Color="Color.Secondary" FullWidth="true"
+                                           OnClick="@(() => ReserveBook(book))">Reserve</MudButton>
+                            }
+                        </MudCardActions>
+                    </MudCard>
+                </MudItem>
+            }
+        </MudGrid>
+    }
+</MudContainer>
+
+@code {
+    private IEnumerable<Book> books = new List<Book>();
+    private string searchTerm = "";
+    private bool loading = true;
+    private UserSession? currentUser;
+
+    protected override async Task OnInitializedAsync()
+    {
+        currentUser = await AuthStateProvider.GetCurrentUser();
+        await LoadBooks();
+    }
+
+    private async Task LoadBooks()
+    {
+        loading = true;
+        books = await BookRepository.GetAllAsync();
+        loading = false;
+    }
+
+    private async Task SearchBooks()
+    {
+        loading = true;
+        books = await BookRepository.SearchAsync(searchTerm);
+        loading = false;
+    }
+
+    private async Task BorrowBook(Book book)
+    {
+        if (currentUser == null) return;
+
+        var record = new BorrowRecord
+        {
+            BookId = book.Id,
+            UserId = currentUser.Id
+        };
+
+        var success = await BorrowRepository.BorrowBookAsync(record);
+        if (success)
+        {
+            Snackbar.Add($"Successfully borrowed '{book.Title}'!", Severity.Success);
+            await LoadBooks();
+        }
+        else
+        {
+            Snackbar.Add("Unable to borrow book. You may already have it or it's unavailable.", Severity.Error);
+        }
+    }
+
+    private async Task ReserveBook(Book book)
+    {
+        if (currentUser == null) return;
+
+        var reservation = new Reservation
+        {
+            BookId = book.Id,
+            UserId = currentUser.Id
+        };
+
+        var success = await ReservationRepository.ReserveBookAsync(reservation);
+        if (success)
+        {
+            Snackbar.Add($"Successfully reserved '{book.Title}'!", Severity.Success);
+            await LoadBooks();
+        }
+        else
+        {
+            Snackbar.Add("Unable to reserve book. You may already have an active reservation or borrow for it.", Severity.Error);
+        }
+    }
+}

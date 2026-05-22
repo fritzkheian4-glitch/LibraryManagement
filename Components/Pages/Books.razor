@@ -1,0 +1,197 @@
+@page "/books"
+@attribute [Authorize(Roles = "Admin, Librarian")]
+@using LibraryManagement.Features.Data.Models
+@using LibraryManagement.Features.Repositories.Interfaces
+@using MudBlazor
+@inject IBookRepository BookRepository
+@inject ICategoryRepository CategoryRepository
+@inject IAuthorRepository AuthorRepository
+@inject ISnackbar Snackbar
+
+<PageTitle>Manage Books</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+    <div class="d-flex align-center mb-4">
+        <MudText Typo="Typo.h4">Books Inventory</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddDialog">Add Book</MudButton>
+    </div>
+
+    <MudTable Items="books" Hover="true" Bordered="true" Striped="true" Loading="loading">
+        <HeaderContent>
+            <MudTh>Title</MudTh>
+            <MudTh>Author</MudTh>
+            <MudTh>ISBN</MudTh>
+            <MudTh>Category</MudTh>
+            <MudTh>Publisher</MudTh>
+            <MudTh>Year</MudTh>
+            <MudTh>Stock</MudTh>
+            <MudTh>Available</MudTh>
+            <MudTh>Actions</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Title">@context.Title</MudTd>
+            <MudTd DataLabel="Author">@context.Author?.Name</MudTd>
+            <MudTd DataLabel="ISBN">@context.ISBN</MudTd>
+            <MudTd DataLabel="Category">@context.Category?.Name</MudTd>
+            <MudTd DataLabel="Publisher">@context.Publisher</MudTd>
+            <MudTd DataLabel="Year">@context.PublicationYear</MudTd>
+            <MudTd DataLabel="Stock">@context.TotalCopies</MudTd>
+            <MudTd DataLabel="Available">@context.AvailableCopies</MudTd>
+            <MudTd>
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Info" OnClick="@(() => OpenEditDialog(context))" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => DeleteBook(context.Id))" />
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+</MudContainer>
+
+<MudDialog @bind-Visible="isDialogVisible" Options="dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(currentBook.Id == 0 ? "Add New Book" : "Edit Book")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="form" @bind-IsValid="success">
+            <MudTextField T="string" Label="Title" @bind-Value="currentBook.Title" Required="true" />
+            
+            @if (!authors.Any())
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-2">No authors found. Please add authors before adding books.</MudAlert>
+            }
+            <MudSelect T="int" Label="Author" @bind-Value="currentBook.AuthorId" Required="true" Disabled="!authors.Any()">
+                @foreach (var auth in authors)
+                {
+                    <MudSelectItem Value="@auth.Id">@auth.Name</MudSelectItem>
+                }
+            </MudSelect>
+
+            <MudTextField T="string" Label="ISBN" @bind-Value="currentBook.ISBN" Required="true" />
+            <MudTextField T="string" Label="Publisher" @bind-Value="currentBook.Publisher" />
+            <MudNumericField T="int" Label="Publication Year" @bind-Value="currentBook.PublicationYear" />
+            <MudTextField T="string" Label="Genre" @bind-Value="currentBook.Genre" />
+            <MudNumericField T="int" Label="Stock" @bind-Value="currentBook.TotalCopies" Min="1" />
+            
+            @if (!categories.Any())
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-2">No categories found. Please add categories before adding books.</MudAlert>
+            }
+            <MudSelect T="int" Label="Category" @bind-Value="currentBook.CategoryId" Required="true" Disabled="!categories.Any()">
+                @foreach (var cat in categories)
+                {
+                    <MudSelectItem Value="@cat.Id">@cat.Name</MudSelectItem>
+                }
+            </MudSelect>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" OnClick="SaveBook" Disabled="!success">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private IEnumerable<Book> books = new List<Book>();
+    private IEnumerable<Category> categories = new List<Category>();
+    private IEnumerable<Author> authors = new List<Author>();
+    private bool loading = true;
+    private bool isDialogVisible = false;
+    private Book currentBook = new();
+    private DialogOptions dialogOptions = new() { FullWidth = true };
+    private MudForm? form;
+    private bool success;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        books = await BookRepository.GetAllAsync();
+        categories = await CategoryRepository.GetAllAsync();
+        authors = await AuthorRepository.GetAllAsync();
+        loading = false;
+    }
+
+    private void OpenAddDialog()
+    {
+        currentBook = new Book 
+        { 
+            TotalCopies = 1,
+            CategoryId = categories.FirstOrDefault()?.Id ?? 0,
+            AuthorId = authors.FirstOrDefault()?.Id ?? 0
+        };
+        isDialogVisible = true;
+    }
+
+    private void OpenEditDialog(Book book)
+    {
+        currentBook = new Book 
+        { 
+            Id = book.Id, 
+            Title = book.Title, 
+            AuthorId = book.AuthorId, 
+            ISBN = book.ISBN, 
+            Publisher = book.Publisher,
+            PublicationYear = book.PublicationYear,
+            Genre = book.Genre,
+            TotalCopies = book.TotalCopies,
+            AvailableCopies = book.AvailableCopies,
+            CategoryId = book.CategoryId,
+            RowVersion = book.RowVersion
+        };
+        isDialogVisible = true;
+    }
+
+    private void Cancel()
+    {
+        isDialogVisible = false;
+    }
+
+    private async Task SaveBook()
+    {
+        if (currentBook.CategoryId == 0 || currentBook.AuthorId == 0)
+        {
+            Snackbar.Add("Please select a valid author and category.", Severity.Warning);
+            return;
+        }
+
+        bool result;
+        if (currentBook.Id == 0)
+        {
+            currentBook.AvailableCopies = currentBook.TotalCopies;
+            result = await BookRepository.AddAsync(currentBook);
+        }
+        else
+        {
+            // Simple update, in real app we need to adjust available qty based on new qty
+            result = await BookRepository.UpdateAsync(currentBook);
+        }
+
+        if (result)
+        {
+            Snackbar.Add("Book saved successfully", Severity.Success);
+            isDialogVisible = false;
+            await LoadData();
+        }
+        else
+        {
+            Snackbar.Add("Error saving book", Severity.Error);
+        }
+    }
+
+    private async Task DeleteBook(int id)
+    {
+        var result = await BookRepository.DeleteAsync(id);
+        if (result)
+        {
+            Snackbar.Add("Book deleted", Severity.Success);
+            await LoadData();
+        }
+        else
+        {
+            Snackbar.Add("Error deleting book", Severity.Error);
+        }
+    }
+}

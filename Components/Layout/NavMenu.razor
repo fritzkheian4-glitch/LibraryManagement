@@ -1,0 +1,58 @@
+@using LibraryManagement.Features.Helpers
+@using Microsoft.AspNetCore.Components.Authorization
+@inject AuthStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+
+<MudNavMenu>
+    <AuthorizeView>
+        <Authorized>
+            <MudNavLink Href="/dashboard" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">Dashboard</MudNavLink>
+            
+            @if (context.User.IsInRole("Admin") || context.User.IsInRole("Librarian"))
+            {
+                <MudNavGroup Title="Library Management" Icon="@Icons.Material.Filled.LibraryBooks" Expanded="true">
+                    <MudNavLink Href="/books" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.MenuBook">Books</MudNavLink>
+                    <MudNavLink Href="/authors" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Person">Authors</MudNavLink>
+                    <MudNavLink Href="/categories" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Category">Categories</MudNavLink>
+                    <MudNavLink Href="/borrowing" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Assignment">Borrowing</MudNavLink>
+                    <MudNavLink Href="/reservations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Bookmark">Reservations</MudNavLink>
+                    <MudNavLink Href="/fines" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Money">Fines</MudNavLink>
+                    <MudNavLink Href="/reports" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.BarChart">Reports</MudNavLink>
+                </MudNavGroup>
+                
+                @if (context.User.IsInRole("Admin"))
+                {
+                    <MudNavGroup Title="Administration" Icon="@Icons.Material.Filled.AdminPanelSettings">
+                        <MudNavLink Href="/users" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.People">Users</MudNavLink>
+                        <MudNavLink Href="/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Settings">Settings</MudNavLink>
+                    </MudNavGroup>
+                }
+            }
+            
+            @if (context.User.IsInRole("Member"))
+            {
+                <MudNavGroup Title="My Library" Icon="@Icons.Material.Filled.Person" Expanded="true">
+                    <MudNavLink Href="/library" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Search">Browse Library</MudNavLink>
+                    <MudNavLink Href="/my-borrowing" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.History">My Borrowing</MudNavLink>
+                    <MudNavLink Href="/my-reservations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Bookmark">My Reservations</MudNavLink>
+                </MudNavGroup>
+            }
+
+            <MudDivider Class="my-2" />
+            <MudNavLink Href="/profile" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.AccountCircle">Profile</MudNavLink>
+            <MudNavLink OnClick="HandleLogout" Icon="@Icons.Material.Filled.Logout" IconColor="Color.Error">Logout (@context.User.Identity?.Name)</MudNavLink>
+        </Authorized>
+        <NotAuthorized>
+            <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Login">Login</MudNavLink>
+            <MudNavLink Href="/register" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.PersonAdd">Register</MudNavLink>
+        </NotAuthorized>
+    </AuthorizeView>
+</MudNavMenu>
+
+@code {
+    private async Task HandleLogout()
+    {
+        await AuthStateProvider.Logout();
+        NavigationManager.NavigateTo("/");
+    }
+}

@@ -1,0 +1,82 @@
+@page "/"
+@layout LibraryManagement.Components.Layout.LoginLayout
+@using LibraryManagement.Features.Repositories.Interfaces
+@using LibraryManagement.Features.Helpers
+@using MudBlazor
+@inject IAuthRepository AuthRepository
+@inject AuthStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+@inject ISnackbar Snackbar
+
+<PageTitle>Login</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="mt-16">
+    <MudPaper Elevation="4" Class="pa-8">
+        <MudText Typo="Typo.h4" Align="Align.Center" GutterBottom="true">Library Management</MudText>
+        <MudText Typo="Typo.h6" Align="Align.Center" Class="mb-4">Login</MudText>
+
+        <MudForm @ref="form" @bind-IsValid="@success">
+            <MudTextField T="string" Label="Username" Required="true" RequiredError="Username is required!"
+                          @bind-Value="loginModel.Username" />
+            <MudTextField T="string" Label="Password" Required="true" RequiredError="Password is required!"
+                          InputType="InputType.Password" @bind-Value="loginModel.Password" />
+
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6"
+                       Disabled="@(!success || loading)" OnClick="HandleLogin">
+                @if (loading)
+                {
+                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                    <MudText Class="ms-2">Logging in...</MudText>
+                }
+                else
+                {
+                    <MudText>Login</MudText>
+                }
+            </MudButton>
+
+            <MudText Align="Align.Center" Class="mt-4">
+                Don't have an account? <MudLink Href="/register">Register</MudLink>
+            </MudText>
+        </MudForm>
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private MudForm? form;
+    private bool success;
+    private bool loading;
+    private LoginModel loginModel = new();
+
+    private async Task HandleLogin()
+    {
+        loading = true;
+        try
+        {
+            var result = await AuthRepository.LoginAsync(loginModel.Username, loginModel.Password);
+            if (result.Succeeded && result.User != null)
+            {
+                await AuthStateProvider.SetUser(result.User.Id, result.User.Username, result.User.Role);
+                Snackbar.Add("Login successful!", Severity.Success);
+                NavigationManager.NavigateTo("/dashboard");
+            }
+            else
+            {
+                Snackbar.Add(result.Message, Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"An error occurred: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    public class LoginModel
+    {
+        public string Username { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+    }
+}

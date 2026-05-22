@@ -1,0 +1,15 @@
+@inject NavigationManager _navigation
+@using Microsoft.AspNetCore.Components.Authorization
+@inject AuthenticationStateProvider AuthStateProvider
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        
+        if (state.User.Identity?.IsAuthenticated != true)
+        {
+            _navigation.NavigateTo("/");
+        }
+    }
+}

@@ -1,0 +1,123 @@
+@page "/categories"
+@attribute [Authorize(Roles = "Admin, Librarian")]
+@using LibraryManagement.Features.Data.Models
+@using LibraryManagement.Features.Repositories.Interfaces
+@using MudBlazor
+@inject ICategoryRepository CategoryRepository
+@inject ISnackbar Snackbar
+
+<PageTitle>Manage Categories</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+    <div class="d-flex align-center mb-4">
+        <MudText Typo="Typo.h4">Categories</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddDialog">Add Category</MudButton>
+    </div>
+
+    <MudTable Items="categories" Hover="true" Bordered="true" Striped="true" Loading="loading">
+        <HeaderContent>
+            <MudTh>Name</MudTh>
+            <MudTh>Books Count</MudTh>
+            <MudTh>Actions</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Name">@context.Name</MudTd>
+            <MudTd DataLabel="Books Count">@context.Books.Count</MudTd>
+            <MudTd>
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Info" OnClick="@(() => OpenEditDialog(context))" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => DeleteCategory(context.Id))" />
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+</MudContainer>
+
+<MudDialog @bind-Visible="isDialogVisible" Options="dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(currentCategory.Id == 0 ? "Add New Category" : "Edit Category")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudTextField T="string" Label="Category Name" @bind-Value="currentCategory.Name" Required="true" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" OnClick="SaveCategory">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private IEnumerable<Category> categories = new List<Category>();
+    private bool loading = true;
+    private bool isDialogVisible = false;
+    private Category currentCategory = new();
+    private DialogOptions dialogOptions = new() { FullWidth = true };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCategories();
+    }
+
+    private async Task LoadCategories()
+    {
+        loading = true;
+        categories = await CategoryRepository.GetAllAsync();
+        loading = false;
+    }
+
+    private void OpenAddDialog()
+    {
+        currentCategory = new Category();
+        isDialogVisible = true;
+    }
+
+    private void OpenEditDialog(Category category)
+    {
+        currentCategory = new Category { Id = category.Id, Name = category.Name };
+        isDialogVisible = true;
+    }
+
+    private void Cancel()
+    {
+        isDialogVisible = false;
+    }
+
+    private async Task SaveCategory()
+    {
+        if (string.IsNullOrWhiteSpace(currentCategory.Name))
+        {
+            Snackbar.Add("Category name is required", Severity.Warning);
+            return;
+        }
+
+        bool result;
+        if (currentCategory.Id == 0)
+            result = await CategoryRepository.AddAsync(currentCategory);
+        else
+            result = await CategoryRepository.UpdateAsync(currentCategory);
+
+        if (result)
+        {
+            Snackbar.Add("Category saved successfully", Severity.Success);
+            isDialogVisible = false;
+            await LoadCategories();
+        }
+        else
+        {
+            Snackbar.Add("Error saving category", Severity.Error);
+        }
+    }
+
+    private async Task DeleteCategory(int id)
+    {
+        var result = await CategoryRepository.DeleteAsync(id);
+        if (result)
+        {
+            Snackbar.Add("Category deleted", Severity.Success);
+            await LoadCategories();
+        }
+        else
+        {
+            Snackbar.Add("Cannot delete category (it may contain books)", Severity.Error);
+        }
+    }
+}

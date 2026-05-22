@@ -1,0 +1,115 @@
+@page "/register"
+@layout LibraryManagement.Components.Layout.LoginLayout
+@using LibraryManagement.Features.Repositories.Interfaces
+@using LibraryManagement.Features.Data.Models
+@using LibraryManagement.Features.Data.Enums
+@using MudBlazor
+@inject IAuthRepository AuthRepository
+@inject NavigationManager NavigationManager
+@inject ISnackbar Snackbar
+
+<PageTitle>Register</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="mt-16">
+    <MudPaper Elevation="4" Class="pa-8">
+        <MudText Typo="Typo.h4" Align="Align.Center" GutterBottom="true">Library Management</MudText>
+        <MudText Typo="Typo.h6" Align="Align.Center" Class="mb-4">Create an Account</MudText>
+
+        <MudForm @ref="form" @bind-IsValid="@success">
+            <MudTextField T="string" Label="Full Name" Required="true" RequiredError="Full Name is required!"
+                          @bind-Value="registerModel.Name" />
+            <MudTextField T="string" Label="Email" Required="true" RequiredError="Email is required!"
+                          @bind-Value="registerModel.Email" InputType="InputType.Email" />
+            <MudTextField T="string" Label="Username" Required="true" RequiredError="Username is required!"
+                          @bind-Value="registerModel.Username" />
+            <MudTextField T="string" Label="Password" Required="true" RequiredError="Password is required!"
+                          InputType="InputType.Password" @bind-Value="registerModel.Password"
+                          Validation="@(new Func<string, IEnumerable<string>>(PasswordStrength))" />
+            <MudTextField T="string" Label="Confirm Password" Required="true" RequiredError="Confirmation is required!"
+                          InputType="InputType.Password" @bind-Value="confirmPassword" 
+                          Validation="@(new Func<string, string>(PasswordMatch))" />
+
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6"
+                       Disabled="@(!success || loading)" OnClick="HandleRegister">
+                @if (loading)
+                {
+                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                    <MudText Class="ms-2">Registering...</MudText>
+                }
+                else
+                {
+                    <MudText>Register</MudText>
+                }
+            </MudButton>
+
+            <MudText Align="Align.Center" Class="mt-4">
+                Already have an account? <MudLink Href="/">Login</MudLink>
+            </MudText>
+        </MudForm>
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private MudForm? form;
+    private bool success;
+    private bool loading;
+    private User registerModel = new();
+    private string confirmPassword = string.Empty;
+
+    private string PasswordMatch(string arg)
+    {
+        if (registerModel.Password != arg)
+            return "Passwords do not match";
+        return null!;
+    }
+
+    private IEnumerable<string> PasswordStrength(string pw)
+    {
+        if (string.IsNullOrWhiteSpace(pw))
+        {
+            yield return "Password is required!";
+            yield break;
+        }
+        if (pw.Length < 8)
+            yield return "Password must be at least 8 characters";
+        if (!System.Text.RegularExpressions.Regex.IsMatch(pw, @"[A-Z]"))
+            yield return "Password must contain at least one uppercase letter";
+        if (!System.Text.RegularExpressions.Regex.IsMatch(pw, @"[a-z]"))
+            yield return "Password must contain at least one lowercase letter";
+        if (!System.Text.RegularExpressions.Regex.IsMatch(pw, @"[0-9]"))
+            yield return "Password must contain at least one digit";
+    }
+
+    private async Task HandleRegister()
+    {
+        loading = true;
+        try
+        {
+            var exists = await AuthRepository.UserExistsAsync(registerModel.Username, registerModel.Email);
+            if (exists)
+            {
+                Snackbar.Add("Username or Email already exists.", Severity.Warning);
+                return;
+            }
+
+            var result = await AuthRepository.RegisterAsync(registerModel);
+            if (result)
+            {
+                Snackbar.Add("Registration successful! You can now login.", Severity.Success);
+                NavigationManager.NavigateTo("/");
+            }
+            else
+            {
+                Snackbar.Add("Registration failed. Please try again.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"An error occurred: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

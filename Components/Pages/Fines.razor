@@ -1,0 +1,71 @@
+@page "/fines"
+@attribute [Authorize(Roles = "Admin,Librarian")]
+@using LibraryManagement.Features.Data.Models
+@using LibraryManagement.Features.Services.Interfaces
+@using MudBlazor
+@inject IFineService FineService
+@inject ISnackbar Snackbar
+
+<PageTitle>Fine Management</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+    <MudText Typo="Typo.h4" Class="mb-4">Unpaid Fines</MudText>
+
+    <MudTable Items="unpaidFines" Hover="true" Bordered="true" Striped="true" Loading="loading">
+        <HeaderContent>
+            <MudTh>User</MudTh>
+            <MudTh>Book</MudTh>
+            <MudTh>Due Date</MudTh>
+            <MudTh>Return Date</MudTh>
+            <MudTh>Amount</MudTh>
+            <MudTh>Actions</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="User">@context.User?.Name</MudTd>
+            <MudTd DataLabel="Book">@context.Book?.Title</MudTd>
+            <MudTd DataLabel="Due Date">@context.DueDate.ToShortDateString()</MudTd>
+            <MudTd DataLabel="Return Date">@context.ReturnDate?.ToShortDateString()</MudTd>
+            <MudTd DataLabel="Amount">@context.FineAmount.ToString("C")</MudTd>
+            <MudTd>
+                <MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="@(() => PayFine(context.Id))">Mark Paid</MudButton>
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+
+    <div class="mt-8">
+        <MudAlert Severity="Severity.Info">Total Fines Collected: @totalCollected.ToString("C")</MudAlert>
+    </div>
+</MudContainer>
+
+@code {
+    private IEnumerable<BorrowRecord> unpaidFines = new List<BorrowRecord>();
+    private decimal totalCollected;
+    private bool loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        unpaidFines = await FineService.GetUnpaidFinesAsync();
+        totalCollected = await FineService.GetTotalFinesCollectedAsync();
+        loading = false;
+    }
+
+    private async Task PayFine(int id)
+    {
+        var result = await FineService.PayFineAsync(id);
+        if (result)
+        {
+            Snackbar.Add("Fine marked as paid", Severity.Success);
+            await LoadData();
+        }
+        else
+        {
+            Snackbar.Add("Error updating fine status", Severity.Error);
+        }
+    }
+}

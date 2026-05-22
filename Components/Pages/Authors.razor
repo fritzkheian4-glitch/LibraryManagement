@@ -1,0 +1,124 @@
+@page "/authors"
+@attribute [Authorize(Roles = "Admin, Librarian")]
+@using LibraryManagement.Features.Data.Models
+@using LibraryManagement.Features.Repositories.Interfaces
+@using MudBlazor
+@inject IAuthorRepository AuthorRepository
+@inject ISnackbar Snackbar
+
+<PageTitle>Manage Authors</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+    <div class="d-flex align-center mb-4">
+        <MudText Typo="Typo.h4">Authors</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenAddDialog">Add Author</MudButton>
+    </div>
+
+    <MudTable Items="authors" Hover="true" Bordered="true" Striped="true" Loading="loading">
+        <HeaderContent>
+            <MudTh>Name</MudTh>
+            <MudTh>Biography</MudTh>
+            <MudTh>Actions</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Name">@context.Name</MudTd>
+            <MudTd DataLabel="Biography">@(context.Biography?.Length > 50 ? context.Biography.Substring(0, 50) + "..." : context.Biography)</MudTd>
+            <MudTd>
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Info" OnClick="@(() => OpenEditDialog(context))" />
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="@(() => DeleteAuthor(context.Id))" />
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+</MudContainer>
+
+<MudDialog @bind-Visible="isDialogVisible" Options="dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(currentAuthor.Id == 0 ? "Add New Author" : "Edit Author")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudTextField T="string" Label="Author Name" @bind-Value="currentAuthor.Name" Required="true" />
+        <MudTextField T="string" Label="Biography" @bind-Value="currentAuthor.Biography" Lines="3" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" OnClick="SaveAuthor">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private IEnumerable<Author> authors = new List<Author>();
+    private bool loading = true;
+    private bool isDialogVisible = false;
+    private Author currentAuthor = new();
+    private DialogOptions dialogOptions = new() { FullWidth = true };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAuthors();
+    }
+
+    private async Task LoadAuthors()
+    {
+        loading = true;
+        authors = await AuthorRepository.GetAllAsync();
+        loading = false;
+    }
+
+    private void OpenAddDialog()
+    {
+        currentAuthor = new Author();
+        isDialogVisible = true;
+    }
+
+    private void OpenEditDialog(Author author)
+    {
+        currentAuthor = new Author { Id = author.Id, Name = author.Name, Biography = author.Biography };
+        isDialogVisible = true;
+    }
+
+    private void Cancel()
+    {
+        isDialogVisible = false;
+    }
+
+    private async Task SaveAuthor()
+    {
+        if (string.IsNullOrWhiteSpace(currentAuthor.Name))
+        {
+            Snackbar.Add("Author name is required", Severity.Warning);
+            return;
+        }
+
+        bool result;
+        if (currentAuthor.Id == 0)
+            result = await AuthorRepository.AddAsync(currentAuthor);
+        else
+            result = await AuthorRepository.UpdateAsync(currentAuthor);
+
+        if (result)
+        {
+            Snackbar.Add("Author saved successfully", Severity.Success);
+            isDialogVisible = false;
+            await LoadAuthors();
+        }
+        else
+        {
+            Snackbar.Add("Error saving author", Severity.Error);
+        }
+    }
+
+    private async Task DeleteAuthor(int id)
+    {
+        var result = await AuthorRepository.DeleteAsync(id);
+        if (result)
+        {
+            Snackbar.Add("Author deleted successfully", Severity.Success);
+            await LoadAuthors();
+        }
+        else
+        {
+            Snackbar.Add("Error deleting author. Make sure they have no associated books.", Severity.Error);
+        }
+    }
+}

@@ -1,0 +1,115 @@
+@page "/my-reservations"
+@attribute [Authorize(Roles = "Member")]
+@using LibraryManagement.Features.Data.Models
+@using LibraryManagement.Features.Repositories.Interfaces
+@using LibraryManagement.Features.Helpers
+@using MudBlazor
+@inject IReservationRepository ReservationRepository
+@inject AuthStateProvider AuthStateProvider
+@inject ISnackbar Snackbar
+
+<PageTitle>My Reservations</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+    <MudText Typo="Typo.h4" GutterBottom="true">My Reservations</MudText>
+
+    @if (loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+    }
+    else if (!reservations.Any())
+    {
+        <MudAlert Severity="Severity.Info">You don't have any active reservations. <MudLink Href="/library">Browse the library</MudLink> to reserve books that are currently checked out.</MudAlert>
+    }
+    else
+    {
+        <MudTable Items="reservations" Hover="true" Bordered="true" Striped="true" Elevation="2">
+            <HeaderContent>
+                <MudTh>Book Title</MudTh>
+                <MudTh>Reservation Date</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Pickup Deadline</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Book Title">@context.Book?.Title</MudTd>
+                <MudTd DataLabel="Reservation Date">@context.ReservationDate.ToShortDateString()</MudTd>
+                <MudTd DataLabel="Status">
+                    <MudChip T="string" Color="@GetStatusColor(context.Status)" Size="Size.Small">@context.Status</MudChip>
+                </MudTd>
+                <MudTd DataLabel="Pickup Deadline">
+                    @if (context.Status == ReservationStatus.ReadyForPickup)
+                    {
+                        <MudText Color="Color.Warning" Typo="Typo.body2">
+                            <b>Expires:</b> @context.PickupDeadline?.ToString("g")
+                        </MudText>
+                    }
+                    else
+                    {
+                        <MudText>-</MudText>
+                    }
+                </MudTd>
+                <MudTd DataLabel="Actions">
+                    @if (context.Status == ReservationStatus.Pending || context.Status == ReservationStatus.ReadyForPickup)
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small" 
+                                   OnClick="@(() => CancelReservation(context.Id))">Cancel</MudButton>
+                    }
+                    else
+                    {
+                        <MudText>-</MudText>
+                    }
+                </MudTd>
+            </RowTemplate>
+            <PagerContent>
+                <MudTablePager />
+            </PagerContent>
+        </MudTable>
+    }
+</MudContainer>
+
+@code {
+    private IEnumerable<Reservation> reservations = new List<Reservation>();
+    private bool loading = true;
+    private UserSession? currentUser;
+
+    protected override async Task OnInitializedAsync()
+    {
+        currentUser = await AuthStateProvider.GetCurrentUser();
+        if (currentUser != null)
+        {
+            await LoadReservations();
+        }
+    }
+
+    private async Task LoadReservations()
+    {
+        loading = true;
+        reservations = await ReservationRepository.GetReservationsByUserIdAsync(currentUser!.Id);
+        loading = false;
+    }
+
+    private async Task CancelReservation(int id)
+    {
+        var success = await ReservationRepository.CancelReservationAsync(id);
+        if (success)
+        {
+            Snackbar.Add("Reservation cancelled successfully.", Severity.Success);
+            await LoadReservations();
+        }
+        else
+        {
+            Snackbar.Add("Unable to cancel reservation.", Severity.Error);
+        }
+    }
+
+    private Color GetStatusColor(ReservationStatus status) => status switch
+    {
+        ReservationStatus.Pending => Color.Primary,
+        ReservationStatus.ReadyForPickup => Color.Warning,
+        ReservationStatus.Fulfilled => Color.Success,
+        ReservationStatus.Cancelled => Color.Default,
+        ReservationStatus.Expired => Color.Error,
+        _ => Color.Default
+    };
+}

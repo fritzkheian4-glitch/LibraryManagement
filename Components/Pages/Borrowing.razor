@@ -1,0 +1,158 @@
+@page "/borrowing"
+@attribute [Authorize(Roles = "Admin, Librarian")]
+@using LibraryManagement.Features.Data.Models
+@using LibraryManagement.Features.Data.Enums
+@using LibraryManagement.Features.Repositories.Interfaces
+@using MudBlazor
+@inject IBorrowRepository BorrowRepository
+@inject IBookRepository BookRepository
+@inject IUserRepository UserRepository
+@inject ISnackbar Snackbar
+
+<PageTitle>Manage Borrowing</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+    <div class="d-flex align-center mb-4">
+        <MudText Typo="Typo.h4">Borrowing Records</MudText>
+        <MudSpacer />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="OpenBorrowDialog">Borrow Book</MudButton>
+    </div>
+
+    <MudTable Items="records" Hover="true" Bordered="true" Striped="true" Loading="loading">
+        <HeaderContent>
+            <MudTh>User</MudTh>
+            <MudTh>Book</MudTh>
+            <MudTh>Borrow Date</MudTh>
+            <MudTh>Due Date</MudTh>
+            <MudTh>Status</MudTh>
+            <MudTh>Actions</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="User">@context.User?.Name</MudTd>
+            <MudTd DataLabel="Book">@context.Book?.Title</MudTd>
+            <MudTd DataLabel="Borrow Date">@context.BorrowDate.ToShortDateString()</MudTd>
+            <MudTd DataLabel="Due Date">@context.DueDate.ToShortDateString()</MudTd>
+            <MudTd DataLabel="Status">
+                <MudChip T="string" Color="@GetStatusColor(context.Status)" Size="Size.Small">@context.Status</MudChip>
+            </MudTd>
+            <MudTd>
+                @if (context.Status != BorrowStatus.Returned)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Success" OnClick="@(() => ReturnBook(context.Id))">Return</MudButton>
+                }
+            </MudTd>
+        </RowTemplate>
+    </MudTable>
+</MudContainer>
+
+<MudDialog @bind-Visible="isDialogVisible" Options="dialogOptions">
+    <TitleContent>
+        <MudText Typo="Typo.h6">Borrow a Book</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="form" @bind-IsValid="success">
+            <MudSelect T="int" Label="Select User" @bind-Value="newRecord.UserId" Required="true">
+                @foreach (var user in users)
+                {
+                    <MudSelectItem Value="@user.Id">@user.Name (@user.Username)</MudSelectItem>
+                }
+            </MudSelect>
+
+            <MudSelect T="int" Label="Select Book" @bind-Value="newRecord.BookId" Required="true">
+                @foreach (var book in books.Where(b => b.AvailableCopies > 0))
+                {
+                    <MudSelectItem Value="@book.Id">@book.Title (Available: @book.AvailableCopies)</MudSelectItem>
+                }
+            </MudSelect>
+
+            <MudDatePicker Label="Due Date" @bind-Date="dueDate" Required="true" MinDate="DateTime.Today.AddDays(1)" />
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" OnClick="SaveBorrowRecord" Disabled="!success">Confirm</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private IEnumerable<BorrowRecord> records = new List<BorrowRecord>();
+    private IEnumerable<User> users = new List<User>();
+    private IEnumerable<Book> books = new List<Book>();
+    private bool loading = true;
+    private bool isDialogVisible = false;
+    private BorrowRecord newRecord = new();
+    private DateTime? dueDate = DateTime.Today.AddDays(7);
+    private DialogOptions dialogOptions = new() { FullWidth = true };
+    private MudForm? form;
+    private bool success;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        records = await BorrowRepository.GetAllAsync();
+        users = await UserRepository.GetAllAsync();
+        books = await BookRepository.GetAllAsync();
+        loading = false;
+    }
+
+    private void OpenBorrowDialog()
+    {
+        newRecord = new BorrowRecord();
+        dueDate = DateTime.Today.AddDays(7);
+        isDialogVisible = true;
+    }
+
+    private void Cancel()
+    {
+        isDialogVisible = false;
+    }
+
+    private async Task SaveBorrowRecord()
+    {
+        newRecord.DueDate = dueDate ?? DateTime.Today.AddDays(7);
+        newRecord.BorrowDate = DateTime.Now;
+        newRecord.Status = BorrowStatus.Borrowed;
+
+        var result = await BorrowRepository.BorrowBookAsync(newRecord);
+        if (result)
+        {
+            Snackbar.Add("Book borrowed successfully", Severity.Success);
+            isDialogVisible = false;
+            await LoadData();
+        }
+        else
+        {
+            Snackbar.Add("Error borrowing book (check availability)", Severity.Error);
+        }
+    }
+
+    private async Task ReturnBook(int id)
+    {
+        var result = await BorrowRepository.ReturnBookAsync(id);
+        if (result)
+        {
+            Snackbar.Add("Book returned successfully", Severity.Success);
+            await LoadData();
+        }
+        else
+        {
+            Snackbar.Add("Error returning book", Severity.Error);
+        }
+    }
+
+    private Color GetStatusColor(BorrowStatus status)
+    {
+        return status switch
+        {
+            BorrowStatus.Borrowed => Color.Primary,
+            BorrowStatus.Returned => Color.Success,
+            BorrowStatus.Overdue => Color.Error,
+            _ => Color.Default
+        };
+    }
+}

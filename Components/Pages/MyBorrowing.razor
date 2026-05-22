@@ -1,0 +1,91 @@
+@page "/my-borrowing"
+@attribute [Authorize(Roles = "Member")]
+@using LibraryManagement.Features.Data.Models
+@using LibraryManagement.Features.Data.Enums
+@using LibraryManagement.Features.Repositories.Interfaces
+@using LibraryManagement.Features.Helpers
+@using MudBlazor
+@inject IBorrowRepository BorrowRepository
+@inject AuthStateProvider AuthStateProvider
+
+<PageTitle>My Borrowing</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+    <MudText Typo="Typo.h4" GutterBottom="true">My Borrowing History</MudText>
+
+    @if (loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+    }
+    else if (!borrows.Any())
+    {
+        <MudAlert Severity="Severity.Info">You haven't borrowed any books yet. <MudLink Href="/library">Browse the library</MudLink> to find something interesting!</MudAlert>
+    }
+    else
+    {
+        <MudTable Items="borrows" Hover="true" Bordered="true" Striped="true" Elevation="2">
+            <HeaderContent>
+                <MudTh>Book Title</MudTh>
+                <MudTh>Borrow Date</MudTh>
+                <MudTh>Due Date</MudTh>
+                <MudTh>Return Date</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Fine</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Book Title">@context.Book?.Title</MudTd>
+                <MudTd DataLabel="Borrow Date">@context.BorrowDate.ToShortDateString()</MudTd>
+                <MudTd DataLabel="Due Date">@context.DueDate.ToShortDateString()</MudTd>
+                <MudTd DataLabel="Return Date">@(context.ReturnDate?.ToShortDateString() ?? "-")</MudTd>
+                <MudTd DataLabel="Status">
+                    <MudChip T="string" Color="@GetStatusColor(context.Status)" Size="Size.Small">@context.Status</MudChip>
+                </MudTd>
+                <MudTd DataLabel="Fine">
+                    @if (context.FineAmount > 0)
+                    {
+                        <MudText Color="@(context.IsFinePaid ? Color.Success : Color.Error)">
+                            $@context.FineAmount @(context.IsFinePaid ? "(Paid)" : "(Unpaid)")
+                        </MudText>
+                    }
+                    else
+                    {
+                        <MudText>-</MudText>
+                    }
+                </MudTd>
+            </RowTemplate>
+            <PagerContent>
+                <MudTablePager />
+            </PagerContent>
+        </MudTable>
+    }
+</MudContainer>
+
+@code {
+    private IEnumerable<BorrowRecord> borrows = new List<BorrowRecord>();
+    private bool loading = true;
+    private UserSession? currentUser;
+
+    protected override async Task OnInitializedAsync()
+    {
+        currentUser = await AuthStateProvider.GetCurrentUser();
+        if (currentUser != null)
+        {
+            await LoadBorrows();
+        }
+    }
+
+    private async Task LoadBorrows()
+    {
+        loading = true;
+        borrows = await BorrowRepository.GetBorrowsByUserIdAsync(currentUser!.Id);
+        loading = false;
+    }
+
+    private Color GetStatusColor(BorrowStatus status) => status switch
+    {
+        BorrowStatus.Borrowed => Color.Primary,
+        BorrowStatus.Returned => Color.Success,
+        BorrowStatus.Overdue => Color.Error,
+        _ => Color.Default
+    };
+}
